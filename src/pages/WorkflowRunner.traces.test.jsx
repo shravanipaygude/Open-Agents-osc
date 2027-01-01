@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { loadTraces } from '../lib/executionTrace'
+import { readStoredList } from '../test/storageTestHelpers'
 
 const mocks = vi.hoisted(() => ({ runAgent: vi.fn(), incrementUsage: vi.fn() }))
 
@@ -89,7 +90,9 @@ describe('WorkflowRunner execution traces', () => {
       { stepName: 'Researcher', input: 'Start', output: 'First output', status: 'done' },
       { stepName: 'Writer', input: 'First output', output: 'Second output', status: 'done' },
     ])
-    const stored = localStorage.getItem('oa_execution_traces')
+    const storedRecords = readStoredList('oa_execution_traces')
+    expect(storedRecords).toHaveLength(1)
+    const stored = JSON.stringify(storedRecords)
     expect(stored).not.toContain('sk-test')
     expect(stored).not.toContain('Find.')
   })
@@ -203,7 +206,9 @@ describe('WorkflowRunner execution traces', () => {
     await screen.findByRole('heading', { name: 'Run traces' })
 
     expect(loadTraces()[0].steps[0].error).toBe('The API key for openai was rejected.')
-    expect(localStorage.getItem('oa_execution_traces')).not.toContain('sk-test')
+    const storedRecords = readStoredList('oa_execution_traces')
+    expect(storedRecords).toHaveLength(1)
+    expect(JSON.stringify(storedRecords)).not.toContain('sk-test')
   })
 
   it('bounds a very long provider error', async () => {

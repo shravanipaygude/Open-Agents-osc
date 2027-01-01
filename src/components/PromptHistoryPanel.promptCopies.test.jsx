@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import PromptHistoryPanel from './PromptHistoryPanel'
+import { matchesStorageKey, readStoredList } from '../test/storageTestHelpers'
 
 const prompt = (id, text, favorite = false) => ({ id, text, favorite, createdAt: Date.now() })
 const run = (id, topic) => ({ id, inputs: { topic }, output: 'done' })
@@ -12,7 +13,7 @@ const seed = (runs) => {
   )
   localStorage.setItem('OpenAgents_history', JSON.stringify(runs))
 }
-const runIds = () => JSON.parse(localStorage.getItem('OpenAgents_history')).map((r) => r.id)
+const runIds = () => readStoredList('OpenAgents_history').map((r) => r.id)
 const open = () => render(<PromptHistoryPanel open onClose={() => {}} onUsePrompt={() => {}} />)
 const clearAll = () => fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
 const confirm = () => fireEvent.click(screen.getByRole('button', { name: 'Confirm' }))
@@ -71,10 +72,19 @@ describe('PromptHistoryPanel copies in recent runs', () => {
     clearAll()
     fireEvent.click(screen.getByRole('checkbox', { name: /Also delete 1 recent run/ }))
     const setItem = Storage.prototype.setItem
+    const removeItem = Storage.prototype.removeItem
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
-      if (key === 'OpenAgents_history') throw new DOMException('full', 'QuotaExceededError')
+      if (matchesStorageKey(key, 'OpenAgents_history')) {
+        throw new DOMException('full', 'QuotaExceededError')
+      }
       setItem.call(this, key, value)
+    })
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (key) {
+      if (matchesStorageKey(key, 'OpenAgents_history')) {
+        throw new DOMException('denied', 'SecurityError')
+      }
+      removeItem.call(this, key)
     })
     confirm()
 

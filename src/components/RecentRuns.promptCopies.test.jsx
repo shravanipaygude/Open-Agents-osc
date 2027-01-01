@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RecentRuns from './RecentRuns'
 import { useHistory } from '../lib/useHistory'
+import { matchesStorageKey, readStoredList } from '../test/storageTestHelpers'
 
 const prompt = (id, text, favorite = false) => ({ id, text, favorite, createdAt: Date.now() })
 const run = (id, topic) => ({
@@ -28,7 +29,7 @@ const seed = (runs) => {
     ])
   )
 }
-const promptIds = () => JSON.parse(localStorage.getItem('oa_prompt_history')).map((p) => p.id)
+const promptIds = () => readStoredList('oa_prompt_history').map((p) => p.id)
 const openClear = () => fireEvent.click(screen.getByRole('button', { name: 'Clear all history' }))
 const confirmClear = () => fireEvent.click(screen.getByRole('button', { name: 'Clear history' }))
 const option = () => screen.getByRole('checkbox', { name: /Also delete 1 matching prompt/ })
@@ -71,10 +72,19 @@ describe('RecentRuns copies in prompt history', () => {
     openClear()
     fireEvent.click(option())
     const setItem = Storage.prototype.setItem
+    const removeItem = Storage.prototype.removeItem
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (key, value) {
-      if (key === 'oa_prompt_history') throw new DOMException('full', 'QuotaExceededError')
+      if (matchesStorageKey(key, 'oa_prompt_history')) {
+        throw new DOMException('full', 'QuotaExceededError')
+      }
       setItem.call(this, key, value)
+    })
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(function (key) {
+      if (matchesStorageKey(key, 'oa_prompt_history')) {
+        throw new DOMException('denied', 'SecurityError')
+      }
+      removeItem.call(this, key)
     })
     confirmClear()
 
@@ -91,6 +101,9 @@ describe('RecentRuns copies in prompt history', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {})
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
+    })
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => {
+      throw new DOMException('denied', 'SecurityError')
     })
     confirmClear()
 
